@@ -1,0 +1,972 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#08090d" />
+  <title>IronCadence — Korea Training Split & Rest Tracker</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            display: ['Barlow Condensed', 'sans-serif'],
+            sans: ['Plus Jakarta Sans', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    html, body {
+      width: 100%;
+      max-width: 100vw;
+      overflow-x: hidden;
+      position: relative;
+      background-color: #08090d;
+      color: #f4f4f5;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior-y: none;
+      overscroll-behavior-x: none;
+      touch-action: pan-y;
+    }
+    .pt-safe-header {
+      padding-top: max(0.75rem, calc(env(safe-area-inset-top, 0px) + 0.5rem));
+    }
+    .pb-safe-dock {
+      padding-bottom: max(1rem, calc(env(safe-area-inset-bottom, 0px) + 0.75rem));
+    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    @keyframes pulse-emerald {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.015); }
+    }
+    .animate-ready { animation: pulse-emerald 1.2s infinite ease-in-out; }
+  </style>
+</head>
+<body class="min-h-screen w-full max-w-[100vw] overflow-x-hidden bg-[#08090d] text-zinc-100 font-sans pb-56 selection:bg-amber-400 selection:text-zinc-950">
+
+  <!-- Sticky Top App Bar with iOS Notch Safe Area & View Switcher (Workout vs All-Time Calendar) -->
+  <header class="sticky top-0 z-30 w-full bg-[#08090d]/90 backdrop-blur-xl border-b border-zinc-800/80 px-3 sm:px-4 pb-3 pt-safe-header">
+    <div class="max-w-3xl mx-auto flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2 min-w-0">
+        <span class="font-display text-xl sm:text-2xl font-bold tracking-tight text-white shrink-0">IRONCADENCE</span>
+        <span class="text-zinc-700 hidden sm:inline" aria-hidden="true">/</span>
+        <span id="header-streak-text" class="font-mono tabular-nums text-xs font-semibold text-amber-400 truncate">0d Streak</span>
+      </div>
+
+      <!-- Dedicated Menu Switcher: Workout vs Calendar -->
+      <div class="flex items-center gap-1 p-1 rounded-xl bg-zinc-900/90 border border-zinc-800/90 shrink-0">
+        <button id="nav-workout-btn" onclick="switchView('workout')" class="min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-all bg-amber-400 text-zinc-950 shadow-sm">
+          Workout
+        </button>
+        <button id="nav-calendar-btn" onclick="switchView('calendar')" class="min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-all text-zinc-400 hover:text-white">
+          Calendar
+        </button>
+      </div>
+
+      <div class="flex items-center gap-1 shrink-0">
+        <button onclick="testChime()" title="Test timer chime" class="min-h-[38px] px-2.5 py-1.5 rounded-xl bg-zinc-900 border border-zinc-800 text-xs font-semibold text-zinc-300 hover:text-amber-400 active:scale-95 transition-all shrink-0">
+          Test
+        </button>
+        <button id="sound-toggle-btn" onclick="toggleAudioMute()" class="min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-xl bg-zinc-900 border border-zinc-800 text-xs font-semibold text-zinc-300 hover:text-white active:scale-95 transition-all shrink-0">
+          On
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- VIEW 1: WORKOUT TRACKER -->
+  <main id="view-workout" class="w-full max-w-3xl mx-auto px-3.5 sm:px-4 pt-5 space-y-6 overflow-x-hidden">
+    <!-- 7-Day Selector Strip -->
+    <section aria-label="Day Selector">
+      <div id="day-selector" class="grid grid-cols-7 gap-1 sm:gap-2 w-full"></div>
+    </section>
+
+    <!-- Active Day Hero Card -->
+    <section class="rounded-3xl bg-gradient-to-b from-[#131620] to-[#0e1017] border border-zinc-800/90 p-4 sm:p-6 shadow-xl">
+      <div class="flex items-start justify-between gap-3">
+        <div class="min-w-0">
+          <div id="day-kicker" class="text-xs font-semibold text-amber-400 tracking-wide">MONDAY · PUSH</div>
+          <h1 id="day-title" class="font-display text-3xl sm:text-4xl font-bold text-white tracking-tight mt-1 break-words">PUSH: Chest + Side Delts</h1>
+          <p id="day-focus" class="text-xs sm:text-sm text-zinc-400 mt-1">Heavy Chest Progression, Side Delt Width & Overhead Triceps</p>
+        </div>
+        <div class="text-right shrink-0">
+          <div id="day-progress-fraction" class="font-mono tabular-nums text-2xl sm:text-3xl font-bold text-white">0/16</div>
+          <div class="text-[11px] text-zinc-400 font-medium">Sets Done</div>
+        </div>
+      </div>
+
+      <div class="mt-5 h-2.5 w-full bg-zinc-950 rounded-full overflow-hidden p-0.5 border border-zinc-800/80">
+        <div id="day-progress-bar" class="h-full bg-amber-400 rounded-full transition-all duration-200" style="width: 0%"></div>
+      </div>
+
+      <!-- Quick Rest Presets (2:30 Lateral Raises, 3:00 Heavy Compounds, 3:30 Arms) -->
+      <div class="mt-5 pt-4 border-t border-zinc-800/70 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <span class="text-[11px] font-medium text-zinc-400 mr-1">Quick Rest:</span>
+          <button onclick="startManualTimer(150, 'Lateral Raises (2:30)')" class="min-h-[38px] px-2.5 rounded-xl bg-zinc-900/90 border border-zinc-800 font-mono text-xs font-semibold text-zinc-200 hover:border-amber-400/50 active:scale-95">2:30 Delts</button>
+          <button onclick="startManualTimer(180, 'Heavy Compound (3:00)')" class="min-h-[38px] px-2.5 rounded-xl bg-zinc-900/90 border border-amber-400/30 font-mono text-xs font-semibold text-amber-300 hover:border-amber-400 active:scale-95">3:00 Heavy</button>
+          <button onclick="startManualTimer(210, 'Biceps / Triceps (3:30)')" class="min-h-[38px] px-2.5 rounded-xl bg-zinc-900/90 border border-amber-400/30 font-mono text-xs font-semibold text-amber-300 hover:border-amber-400 active:scale-95">3:30 Arms</button>
+        </div>
+
+        <div class="flex items-center gap-2 ml-auto">
+          <button onclick="resetCurrentDaySets()" class="min-h-[38px] px-3 rounded-xl bg-zinc-900 border border-zinc-800 text-xs font-medium text-zinc-400 hover:text-white active:scale-95">
+            Reset Day
+          </button>
+          <button id="finish-day-btn" onclick="logWorkoutCompletion()" class="min-h-[38px] px-4 rounded-xl bg-amber-400 text-zinc-950 font-bold text-xs hover:bg-amber-300 active:scale-95 transition-all">
+            Finish & Log
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Exercises List -->
+    <section id="exercise-list" class="space-y-6"></section>
+  </main>
+
+  <!-- VIEW 2: DEDICATED ALL-TIME CONSISTENCY CALENDAR MENU -->
+  <main id="view-calendar" class="hidden w-full max-w-3xl mx-auto px-3.5 sm:px-4 pt-5 space-y-6 overflow-x-hidden">
+    <section class="rounded-3xl bg-gradient-to-b from-[#131620] to-[#0e1017] border border-zinc-800/90 p-5 sm:p-6 shadow-xl">
+      <div class="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <div class="text-xs font-semibold text-amber-400 tracking-wide">ALL-TIME TRAINING HISTORY & STREAK</div>
+          <h1 class="font-display text-3xl sm:text-4xl font-bold text-white tracking-tight mt-1">Training Calendar</h1>
+          <p class="text-xs sm:text-sm text-zinc-400 mt-1">Browse any month across your full history. Tap any date to toggle completion.</p>
+        </div>
+        <button id="toggle-today-btn" onclick="toggleTodayLogManual()" class="min-h-[44px] px-4 py-2 rounded-xl bg-amber-400 text-zinc-950 text-xs font-bold hover:bg-amber-300 active:scale-95 shrink-0">
+          Toggle Today
+        </button>
+      </div>
+
+      <!-- 3 KPI Cards (This Week out of 7) -->
+      <div class="grid grid-cols-3 gap-2.5 sm:gap-3 mt-6">
+        <div class="rounded-2xl bg-zinc-900/80 border border-zinc-800/90 p-3.5 sm:p-4">
+          <div id="cal-streak" class="font-mono tabular-nums text-2xl sm:text-3xl font-bold text-amber-400">0</div>
+          <div class="text-[11px] sm:text-xs text-zinc-400 mt-1">Day Streak</div>
+        </div>
+        <div class="rounded-2xl bg-zinc-900/80 border border-zinc-800/90 p-3.5 sm:p-4">
+          <div id="cal-week" class="font-mono tabular-nums text-2xl sm:text-3xl font-bold text-emerald-400">0/7</div>
+          <div class="text-[11px] sm:text-xs text-zinc-400 mt-1">This Week</div>
+        </div>
+        <div class="rounded-2xl bg-zinc-900/80 border border-zinc-800/90 p-3.5 sm:p-4">
+          <div id="cal-total" class="font-mono tabular-nums text-2xl sm:text-3xl font-bold text-white">0</div>
+          <div class="text-[11px] sm:text-xs text-zinc-400 mt-1">All-Time Days</div>
+        </div>
+      </div>
+
+      <!-- Month Navigator & Full-Month Grid -->
+      <div class="mt-6 pt-5 border-t border-zinc-800/80">
+        <div class="flex items-center justify-between gap-2 mb-4">
+          <div class="flex items-center gap-2">
+            <button onclick="prevMonth()" class="min-h-[40px] min-w-[40px] rounded-xl bg-zinc-900 border border-zinc-800 text-sm font-bold text-zinc-200 hover:border-zinc-700 active:scale-95">&lt;</button>
+            <div>
+              <div id="calendar-month-label" class="font-display text-2xl font-bold text-white leading-none"></div>
+              <div id="calendar-month-sub" class="text-[11px] font-mono text-zinc-400 mt-1"></div>
+            </div>
+            <button onclick="nextMonth()" class="min-h-[40px] min-w-[40px] rounded-xl bg-zinc-900 border border-zinc-800 text-sm font-bold text-zinc-200 hover:border-zinc-700 active:scale-95">&gt;</button>
+          </div>
+          <button id="cal-today-btn" onclick="jumpToTodayMonth()" class="hidden min-h-[38px] px-3 rounded-xl bg-zinc-900 border border-amber-400/50 text-xs font-semibold text-amber-400 active:scale-95">
+            Today
+          </button>
+        </div>
+
+        <div class="grid grid-cols-7 gap-1.5 sm:gap-2 text-center text-[10px] sm:text-[11px] font-mono text-zinc-500 mb-2">
+          <span>MON</span><span>TUE</span><span>WED</span><span>THU</span><span>FRI</span><span>SAT</span><span>SUN</span>
+        </div>
+        <div id="calendar-grid" class="grid grid-cols-7 gap-1.5 sm:gap-2"></div>
+      </div>
+    </section>
+
+    <!-- All-Time Monthly Archive -->
+    <section class="rounded-3xl bg-[#11141d] border border-zinc-800/90 p-5 sm:p-6">
+      <h2 class="font-display text-2xl font-bold text-white">All-Time Monthly History</h2>
+      <p class="text-xs text-zinc-400 mt-0.5 mb-4">Tap any month to jump directly to its calendar view</p>
+      <div id="all-time-months" class="space-y-2.5"></div>
+    </section>
+  </main>
+
+  <!-- Floating Bottom Rest Timer Dock with iOS Bottom Safe Area & Non-Clipping Flex Controls -->
+  <div class="fixed bottom-0 left-0 right-0 z-40 w-full max-w-[100vw] px-3 pt-2 pb-safe-dock pointer-events-none">
+    <div id="rest-timer-card" class="max-w-xl mx-auto w-full rounded-2xl bg-[#141824]/95 backdrop-blur-2xl border border-zinc-800 shadow-2xl overflow-hidden pointer-events-auto transition-all duration-200">
+      <div id="timer-progress-wrap" class="hidden h-1 w-full bg-zinc-900">
+        <div id="timer-progress-bar" class="h-full bg-amber-400 transition-all duration-300" style="width: 0%"></div>
+      </div>
+      <div class="p-3.5 sm:p-4">
+        <div class="flex items-center justify-between gap-3">
+          <div class="min-w-0 flex-1">
+            <div id="timer-status-label" class="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-zinc-400 truncate">Built-In Rest Timer</div>
+            <div id="timer-prompt-text" class="text-xs sm:text-sm font-semibold text-white truncate mt-0.5">Tap any set button to start automatic countdown</div>
+          </div>
+          <div id="timer-digits" class="font-mono tabular-nums text-2xl sm:text-4xl font-bold text-zinc-500 shrink-0">00:00</div>
+        </div>
+        <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button onclick="adjustTimer(-15)" class="min-h-[42px] px-2.5 sm:px-3 rounded-xl bg-zinc-900 border border-zinc-800 text-xs font-mono font-semibold text-zinc-300 hover:bg-zinc-800 active:scale-95 shrink-0">-15s</button>
+            <button onclick="adjustTimer(15)" class="min-h-[42px] px-2.5 sm:px-3 rounded-xl bg-zinc-900 border border-zinc-800 text-xs font-mono font-semibold text-zinc-300 hover:bg-zinc-800 active:scale-95 shrink-0">+15s</button>
+            <button onclick="startManualTimer(150, 'Lateral Raises (2:30)')" class="min-h-[42px] px-2.5 sm:px-3 rounded-xl bg-zinc-900 border border-zinc-800 text-xs font-mono font-semibold text-amber-400 hover:bg-zinc-800 active:scale-95 shrink-0">2:30</button>
+            <button onclick="startManualTimer(180, 'Heavy Compound (3:00)')" class="min-h-[42px] px-2.5 sm:px-3 rounded-xl bg-zinc-900 border border-zinc-800 text-xs font-mono font-semibold text-amber-400 hover:bg-zinc-800 active:scale-95 shrink-0">3:00</button>
+            <button onclick="startManualTimer(210, 'Arms (3:30)')" class="min-h-[42px] px-2.5 sm:px-3 rounded-xl bg-zinc-900 border border-zinc-800 text-xs font-mono font-semibold text-amber-400 hover:bg-zinc-800 active:scale-95 shrink-0">3:30</button>
+          </div>
+          <div class="flex items-center gap-2 ml-auto shrink-0">
+            <button id="timer-pause-btn" onclick="toggleTimerPause()" class="min-h-[42px] px-3 sm:px-3.5 rounded-xl bg-zinc-800 text-xs font-semibold text-zinc-200 hover:bg-zinc-700 active:scale-95 shrink-0">Pause</button>
+            <button id="timer-reset-btn" onclick="dismissTimer()" class="min-h-[42px] px-3.5 sm:px-4 rounded-xl bg-amber-400 text-zinc-950 text-xs font-bold hover:bg-amber-300 active:scale-95 whitespace-nowrap shrink-0">Reset</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const SCHEDULE = [
+      {
+        dayIndex: 0, dayName: 'Monday', shortName: 'MON', title: 'PUSH: Chest + Side Delts', focus: 'Heavy Chest Progression, Side Delt Width & Overhead Triceps',
+        exercises: [
+          { id: 'mon-out-pullups', section: 'Outside', name: 'Easy Pull-Up Sets', setsLabel: '2 sets', targetSets: 2, repsTarget: 'Easy effort', defaultRestSec: 90, restLabel: '1:30 rest', notes: 'Outside warm-up — same crisp bodyweight sets' },
+          { id: 'mon-out-dips', section: 'Outside', name: 'Bar Dips', setsLabel: '1 set', targetSets: 1, repsTarget: '2 reps', defaultRestSec: 90, restLabel: '1:30 rest', notes: '2 clean dip reps outside' },
+          { id: 'mon-db-bench', section: 'Main', name: 'Dumbbell Bench Press', setsLabel: '3 sets', targetSets: 3, repsTarget: '6–10 reps', defaultRestSec: 180, restLabel: '3:00 rest', notes: 'Last set near failure. Much better chest progression than push-ups.' },
+          { id: 'mon-inc-db-bench', section: 'Main', name: 'Incline Dumbbell Bench Press', setsLabel: '2–3 sets', targetSets: 3, repsTarget: '8–12 reps', defaultRestSec: 180, restLabel: '3:00 rest', notes: 'Bench slightly inclined if adjustable. Targets upper chest & front delts naturally.' },
+          { id: 'mon-lat-raises', section: 'Main', name: 'Dumbbell Lateral Raises', setsLabel: '4 sets', targetSets: 4, repsTarget: '12–20 reps', defaultRestSec: 150, restLabel: '2:30 rest', notes: 'MOST IMPORTANT · Slow eccentric, no swinging. Best shoulder-width exercise.' },
+          { id: 'mon-oh-triceps', section: 'Main', name: 'Overhead Dumbbell Triceps Extension', setsLabel: '3 sets', targetSets: 3, repsTarget: '10–15 reps', defaultRestSec: 210, restLabel: '3:30 rest', notes: 'One dumbbell, two hands. Better stretch than most bodyweight triceps work.' },
+          { id: 'mon-core', section: 'Main', name: 'Weighted Crunches on Bench (or Lying Leg Raises)', setsLabel: '3 sets', targetSets: 3, repsTarget: '12–15 reps', defaultRestSec: 90, restLabel: '1:30 rest', notes: 'Weighted crunches on bench OR lying leg raises.' }
+        ]
+      },
+      {
+        dayIndex: 1, dayName: 'Tuesday', shortName: 'TUE', title: 'PULL: Back + Biceps', focus: 'Pull-Ups, Chest-Supported Rows, Hammer Curls & Rear Delts',
+        exercises: [
+          { id: 'tue-out-pullups', section: 'Outside', name: 'Pull-Ups', setsLabel: '3 sets', targetSets: 3, repsTarget: 'Only last near failure', defaultRestSec: 180, restLabel: '3:00 rest', notes: 'Outside bar — keep first sets clean, push only the last set near failure.' },
+          { id: 'tue-cs-rows', section: 'Main', name: 'Chest-Supported Dumbbell Rows', setsLabel: '4 sets', targetSets: 4, repsTarget: '8–12 reps', defaultRestSec: 180, restLabel: '3:00 rest', notes: 'Lie chest-down on incline bench. Less momentum, better lat + upper back isolation, safer lower back.' },
+          { id: 'tue-hammer-curls', section: 'Main', name: 'Hammer Curls', setsLabel: '3 sets', targetSets: 3, repsTarget: '8–12 reps', defaultRestSec: 210, restLabel: '3:30 rest', notes: 'Heavy neutral-grip biceps & brachialis work — full 3:30 rest.' },
+          { id: 'tue-rear-delt', section: 'Main', name: 'Rear Delt Dumbbell Flyes', setsLabel: '3 sets', targetSets: 3, repsTarget: 'Light weight, strict form', defaultRestSec: 90, restLabel: '1:30 rest', notes: 'On incline bench — much better rear delt isolation.' },
+          { id: 'tue-wrist-curls', section: 'Main', name: 'Dumbbell Wrist Curls / Reverse Wrist Curls', setsLabel: '2–3 sets', targetSets: 3, repsTarget: '12–20 reps', defaultRestSec: 90, restLabel: '1:30 rest', notes: 'Forearm flexors and extensors.' }
+        ]
+      },
+      {
+        dayIndex: 2, dayName: 'Wednesday', shortName: 'WED', title: 'RECOVERY: Rest Day', focus: 'Systemic CNS & Muscular Recovery', isRestDay: true,
+        exercises: [
+          { id: 'wed-rest-check', section: 'Recovery', name: 'Rest Day Check-In', setsLabel: '1 check-in', targetSets: 1, repsTarget: 'Rest Day', defaultRestSec: 60, restLabel: '1:00 rest', notes: 'Full rest day — prioritize protein intake, 8h sleep, and hydration.' }
+        ]
+      },
+      {
+        dayIndex: 3, dayName: 'Thursday', shortName: 'THU', title: 'PUSH: Shoulder Emphasis', focus: 'Main Delt Day — Upright Shoulder Press & 5-Set Lateral Volume',
+        exercises: [
+          { id: 'thu-seated-press', section: 'Main', name: 'Seated Dumbbell Shoulder Press', setsLabel: '3 sets', targetSets: 3, repsTarget: '6–10 reps', defaultRestSec: 180, restLabel: '3:00 rest', notes: 'Using bench upright. Better than front delt isolation.' },
+          { id: 'thu-lat-raises', section: 'Main', name: 'Dumbbell Lateral Raises', setsLabel: '5 sets', targetSets: 5, repsTarget: '12–20 reps', defaultRestSec: 150, restLabel: '2:30 rest', notes: 'Priority exercise — 5 strict sets for shoulder width.' },
+          { id: 'thu-inc-bench', section: 'Main', name: 'Incline Dumbbell Bench Press', setsLabel: '2 sets', targetSets: 2, repsTarget: 'Moderate effort only', defaultRestSec: 180, restLabel: '3:00 rest', notes: 'Moderate effort only — clean reps without burning out.' },
+          { id: 'thu-tri-ext', section: 'Main', name: 'Dumbbell Triceps Extensions', setsLabel: '2–3 sets', targetSets: 3, repsTarget: '10–15 reps', defaultRestSec: 210, restLabel: '3:30 rest', notes: 'Heavy triceps extension — 3:30 rest between working sets.' },
+          { id: 'thu-core', section: 'Main', name: 'Core (Weighted Crunches or Leg Raises)', setsLabel: '3 sets', targetSets: 3, repsTarget: '12–15 reps', defaultRestSec: 90, restLabel: '1:30 rest', notes: 'Weighted crunches or lying leg raises.' }
+        ]
+      },
+      {
+        dayIndex: 4, dayName: 'Friday', shortName: 'FRI', title: 'PULL: Heavier', focus: 'Weighted Pull-Ups, Heavy Rows, Dumbbell Shrugs & Incline Curls',
+        exercises: [
+          { id: 'fri-out-pullups', section: 'Outside', name: 'Pull-Ups', setsLabel: '3 sets', targetSets: 3, repsTarget: 'Bodyweight sets', defaultRestSec: 180, restLabel: '3:00 rest', notes: 'Outside bar pull-ups — 3 min rest.' },
+          { id: 'fri-weighted-pullups', section: 'Main', name: 'Weighted Pull-Ups (or Slow Tempo)', setsLabel: '3 sets', targetSets: 3, repsTarget: 'DB between feet / slow tempo', defaultRestSec: 180, restLabel: '3:00 rest', notes: 'Hold dumbbell between feet if manageable; otherwise use slow tempo pull-ups.' },
+          { id: 'fri-cs-rows', section: 'Main', name: 'Chest-Supported Rows', setsLabel: '4 sets', targetSets: 4, repsTarget: '8–12 reps', defaultRestSec: 180, restLabel: '3:00 rest', notes: 'Heavy upper-back & lat thickness — 3 min rest.' },
+          { id: 'fri-shrugs', section: 'Main', name: 'Dumbbell Shrugs', setsLabel: '3 sets', targetSets: 3, repsTarget: 'Controlled pause at top', defaultRestSec: 120, restLabel: '2:00 rest', notes: 'NEW ADDITION · Good for traps and upper frame.' },
+          { id: 'fri-incline-curls', section: 'Main', name: 'Incline Dumbbell Curls', setsLabel: '3 sets', targetSets: 3, repsTarget: '8–12 reps', defaultRestSec: 210, restLabel: '3:30 rest', notes: 'On incline bench — one of the best bicep exercises because of the stretch.' },
+          { id: 'fri-rear-delts', section: 'Main', name: 'Rear Delts', setsLabel: '2 sets', targetSets: 2, repsTarget: '12–20 reps', defaultRestSec: 90, restLabel: '1:30 rest', notes: 'Strict posterior deltoid finisher.' }
+        ]
+      },
+      {
+        dayIndex: 5, dayName: 'Saturday', shortName: 'SAT', title: 'LEGS + LIGHT FOREARMS/ARMS', focus: 'Quads, Hamstrings, Glutes & Calves Without Shoulder Overuse',
+        exercises: [
+          { id: 'sat-bss', section: 'Main', name: 'Bulgarian Split Squats', setsLabel: '3–4 sets', targetSets: 4, repsTarget: '8–12 reps / leg', defaultRestSec: 180, restLabel: '3:00 rest', notes: 'Rear foot elevated on bench. Slow, controlled descent. Best single-leg quad & glute builder with home dumbbells.' },
+          { id: 'sat-rdl', section: 'Main', name: 'Dumbbell Romanian Deadlifts (RDLs)', setsLabel: '3–4 sets', targetSets: 4, repsTarget: '8–12 reps', defaultRestSec: 180, restLabel: '3:00 rest', notes: 'Slight knee bend, push hips back for a deep hamstring stretch. Targets hamstrings, glutes & lower back stability.' },
+          { id: 'sat-goblet-squat', section: 'Main', name: 'Goblet Squats (Heels Elevated)', setsLabel: '3 sets', targetSets: 3, repsTarget: '12–15 reps', defaultRestSec: 180, restLabel: '3:00 rest', notes: 'Heels on a small book or weight plate. Targets quads specifically & keeps torso upright.' },
+          { id: 'sat-calf-raises', section: 'Main', name: 'Standing Single-Leg Dumbbell Calf Raises', setsLabel: '3–4 sets', targetSets: 4, repsTarget: '12–20 reps', defaultRestSec: 90, restLabel: '1:30 rest', notes: '1-second pause at the bottom stretch. Use a wall or pull-up bar frame for balance.' },
+          { id: 'sat-wrist-inward', section: 'Optional Finisher', name: 'Forearm Wrist Curls (Inward / Flexion)', setsLabel: '3 sets inward', targetSets: 3, repsTarget: '15–20 reps', defaultRestSec: 90, restLabel: '1:30 rest', notes: 'Optional finisher — full wrist flexion.' },
+          { id: 'sat-wrist-outward', section: 'Optional Finisher', name: 'Forearm Wrist Curls (Outward / Extension)', setsLabel: '3 sets outward', targetSets: 3, repsTarget: '15–20 reps', defaultRestSec: 90, restLabel: '1:30 rest', notes: 'Optional finisher — controlled reverse wrist extensions.' },
+          { id: 'sat-light-arms', section: 'Optional Finisher', name: 'Hammer Curls OR Overhead Triceps Extension', setsLabel: '2 sets', targetSets: 2, repsTarget: 'Light pump only', defaultRestSec: 120, restLabel: '2:00 rest', notes: 'Light pump only — keep fatigue low.' }
+        ]
+      },
+      {
+        dayIndex: 6, dayName: 'Sunday', shortName: 'SUN', title: 'FULL REST', focus: 'Optional Stretching, Walking & 1 Easy Pull-Up Set', isRestDay: true,
+        exercises: [
+          { id: 'sun-pullup-set', section: 'Outside', name: 'Easy Pull-Up Set (Optional)', setsLabel: '1 set', targetSets: 1, repsTarget: 'Optional easy set', defaultRestSec: 90, restLabel: '1:30 rest', notes: 'Optional 1 crisp easy set to stay fresh.' },
+          { id: 'sun-mobility-walk', section: 'Recovery', name: 'Stretching & Walking (Optional)', setsLabel: '1 session', targetSets: 1, repsTarget: 'Optional recovery', defaultRestSec: 60, restLabel: '1:00 rest', notes: 'Optional stretching and walking for active decompression.' }
+        ]
+      }
+    ];
+
+    const STORAGE_KEYS = {
+      SETS: 'ironcadence_sets_v1',
+      HISTORY: 'ironcadence_history_v1',
+      MUTE: 'ironcadence_mute_v1'
+    };
+
+    const getTodayDayIndex = () => {
+      const jsDay = new Date().getDay();
+      return jsDay === 0 ? 6 : jsDay - 1;
+    };
+
+    const toDateKey = (date) => {
+      const y = date.getFullYear();
+      const m = String(date.getMonth() + 1).padStart(2, '0');
+      const d = String(date.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    };
+
+    const getDaysInMonth = (y, m) => new Date(y, m + 1, 0).getDate();
+
+    // --- Reliable iOS Safari Audio Engine (Synthesized PCM WAV + Web Audio Fallback & Keep-Alive) ---
+    let chimeAudioEl = null;
+    let audioCtx = null;
+    let audioUnlocked = false;
+
+    function buildChimeWavBlobUrl() {
+      const sampleRate = 22050;
+      const durationSec = 1.05;
+      const numSamples = Math.floor(sampleRate * durationSec);
+      const buffer = new ArrayBuffer(44 + numSamples * 2);
+      const view = new DataView(buffer);
+      const writeStr = (off, s) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
+
+      writeStr(0, 'RIFF');
+      view.setUint32(4, 36 + numSamples * 2, true);
+      writeStr(8, 'WAVE');
+      writeStr(12, 'fmt ');
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);
+      view.setUint16(22, 1, true);
+      view.setUint32(24, sampleRate, true);
+      view.setUint32(28, sampleRate * 2, true);
+      view.setUint16(32, 2, true);
+      view.setUint16(34, 16, true);
+      writeStr(36, 'data');
+      view.setUint32(40, numSamples * 2, true);
+
+      const notes = [
+        { freq: 587.33, start: 0.0, len: 0.24 },
+        { freq: 783.99, start: 0.14, len: 0.26 },
+        { freq: 1046.5, start: 0.28, len: 0.45 },
+        { freq: 1046.5, start: 0.58, len: 0.42 }
+      ];
+
+      for (let i = 0; i < numSamples; i++) {
+        const t = i / sampleRate;
+        let sample = 0;
+        for (let j = 0; j < notes.length; j++) {
+          const n = notes[j];
+          if (t >= n.start && t < n.start + n.len) {
+            const lt = t - n.start;
+            const env = Math.min(1, lt / 0.012) * Math.exp(-lt * 6.5);
+            const wave = 0.72 * Math.sin(2 * Math.PI * n.freq * lt) + 0.2 * Math.sin(2 * Math.PI * n.freq * 2 * lt) + 0.08 * Math.sin(2 * Math.PI * n.freq * 3 * lt);
+            sample += wave * env * 0.42;
+          }
+        }
+        view.setInt16(44 + i * 2, Math.floor(Math.max(-1, Math.min(1, sample)) * 32767), true);
+      }
+      return URL.createObjectURL(new Blob([buffer], { type: 'audio/wav' }));
+    }
+
+    function getAudioCtx() {
+      try {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return null;
+        if (!audioCtx || audioCtx.state === 'closed') audioCtx = new Ctx();
+        return audioCtx;
+      } catch (e) { return null; }
+    }
+
+    function getChimeEl() {
+      try {
+        if (!chimeAudioEl) {
+          chimeAudioEl = new Audio(buildChimeWavBlobUrl());
+          chimeAudioEl.preload = 'auto';
+          chimeAudioEl.setAttribute('playsinline', 'true');
+        }
+        return chimeAudioEl;
+      } catch (e) { return null; }
+    }
+
+    function unlockAudio() {
+      const ctx = getAudioCtx();
+      if (ctx) {
+        if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+        try {
+          const b = ctx.createBuffer(1, 1, 22050);
+          const s = ctx.createBufferSource();
+          s.buffer = b;
+          s.connect(ctx.destination);
+          s.start(0);
+        } catch (e) {}
+      }
+      if (!audioUnlocked) {
+        const el = getChimeEl();
+        if (el) {
+          el.muted = true;
+          el.volume = 0;
+          const p = el.play();
+          if (p && p.then) {
+            p.then(() => {
+              el.pause();
+              el.currentTime = 0;
+              el.muted = false;
+              el.volume = 1;
+              audioUnlocked = true;
+            }).catch(() => {
+              el.muted = false;
+              el.volume = 1;
+            });
+          }
+        }
+      }
+    }
+
+    function playWebAudioFallback() {
+      const ctx = getAudioCtx();
+      if (!ctx) return;
+      try {
+        if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+        const now = ctx.currentTime;
+        [[587.33, 0], [783.99, 0.14], [1046.5, 0.28], [1046.5, 0.56]].forEach(([freq, off]) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, now + off);
+          gain.gain.setValueAtTime(0.001, now + off);
+          gain.gain.linearRampToValueAtTime(0.28, now + off + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + off + 0.34);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now + off);
+          osc.stop(now + off + 0.36);
+        });
+      } catch (e) {}
+    }
+
+    function playChime(force) {
+      if (isMuted && !force) return;
+      try { if (navigator.vibrate) navigator.vibrate([220, 100, 220, 100, 300]); } catch (e) {}
+      const el = getChimeEl();
+      if (el) {
+        try {
+          el.muted = false;
+          el.volume = 1;
+          el.currentTime = 0;
+          const p = el.play();
+          if (p && p.catch) p.catch(() => playWebAudioFallback());
+          return;
+        } catch (e) {}
+      }
+      playWebAudioFallback();
+    }
+
+    function testChime() {
+      unlockAudio();
+      playChime(true);
+    }
+
+    window.addEventListener('pointerdown', unlockAudio, { passive: true });
+    window.addEventListener('touchstart', unlockAudio, { passive: true });
+
+    // --- App State ---
+    const nowInit = new Date();
+    let currentView = 'workout';
+    let selectedDayIndex = getTodayDayIndex();
+    let calYear = nowInit.getFullYear();
+    let calMonth = nowInit.getMonth();
+    let completedSets = JSON.parse(localStorage.getItem(STORAGE_KEYS.SETS) || '{}');
+    let workoutHistory = JSON.parse(localStorage.getItem(STORAGE_KEYS.HISTORY) || '{}');
+    let isMuted = JSON.parse(localStorage.getItem(STORAGE_KEYS.MUTE) || 'false');
+
+    // Wall-Clock Timer State
+    let timerInterval = null;
+    let keepAliveInterval = null;
+    let timerEndMs = null;
+    let totalTimerSec = 0;
+    let remainingSec = 0;
+    let isPaused = false;
+    let hasChimed = false;
+    let activePromptMessage = 'Tap any set button to start automatic countdown';
+    let finishedPromptMessage = '';
+
+    function switchView(view) {
+      currentView = view;
+      document.getElementById('view-workout').classList.toggle('hidden', view !== 'workout');
+      document.getElementById('view-calendar').classList.toggle('hidden', view !== 'calendar');
+
+      const wBtn = document.getElementById('nav-workout-btn');
+      const cBtn = document.getElementById('nav-calendar-btn');
+      if (view === 'workout') {
+        wBtn.className = 'min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-all bg-amber-400 text-zinc-950 shadow-sm';
+        cBtn.className = 'min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-all text-zinc-400 hover:text-white';
+      } else {
+        cBtn.className = 'min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-all bg-amber-400 text-zinc-950 shadow-sm';
+        wBtn.className = 'min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-all text-zinc-400 hover:text-white';
+      }
+      renderApp();
+    }
+
+    function prevMonth() {
+      if (calMonth === 0) { calYear -= 1; calMonth = 11; } else { calMonth -= 1; }
+      renderApp();
+    }
+
+    function nextMonth() {
+      if (calMonth === 11) { calYear += 1; calMonth = 0; } else { calMonth += 1; }
+      renderApp();
+    }
+
+    function jumpToTodayMonth() {
+      const now = new Date();
+      calYear = now.getFullYear();
+      calMonth = now.getMonth();
+      renderApp();
+    }
+
+    function jumpToMonth(y, m) {
+      calYear = y;
+      calMonth = m;
+      renderApp();
+    }
+
+    function toggleAudioMute() {
+      unlockAudio();
+      isMuted = !isMuted;
+      localStorage.setItem(STORAGE_KEYS.MUTE, JSON.stringify(isMuted));
+      document.getElementById('sound-toggle-btn').textContent = isMuted ? 'Off' : 'On';
+    }
+
+    function formatTime(sec) {
+      const s = Math.max(0, sec);
+      const mins = Math.floor(s / 60);
+      const rem = s % 60;
+      return `${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+    }
+
+    function stopTimerLoops() {
+      if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+      if (keepAliveInterval) { clearInterval(keepAliveInterval); keepAliveInterval = null; }
+    }
+
+    function syncWallClockTimer() {
+      if (!timerEndMs || isPaused) return;
+      const msLeft = timerEndMs - Date.now();
+      if (msLeft <= 0) {
+        stopTimerLoops();
+        timerEndMs = null;
+        remainingSec = 0;
+        if (!hasChimed) {
+          hasChimed = true;
+          playChime(false);
+        }
+        updateTimerUI(true);
+      } else {
+        remainingSec = Math.ceil(msLeft / 1000);
+        updateTimerUI(false);
+      }
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') syncWallClockTimer();
+    });
+
+    function startRestTimer(seconds, exerciseName, completedSetNum, totalSets) {
+      unlockAudio();
+      stopTimerLoops();
+      totalTimerSec = seconds;
+      remainingSec = seconds;
+      timerEndMs = Date.now() + seconds * 1000;
+      isPaused = false;
+      hasChimed = false;
+
+      const nextSetLabel = completedSetNum < totalSets
+        ? `Rest finished! Go do Set ${completedSetNum + 1} (${exerciseName})`
+        : `Rest finished! ${exerciseName} complete — start next movement`;
+      finishedPromptMessage = nextSetLabel;
+      activePromptMessage = completedSetNum < totalSets
+        ? `Resting before Set ${completedSetNum + 1} · ${exerciseName}`
+        : `Final set of ${exerciseName} done · Recovering`;
+
+      updateTimerUI(false);
+      timerInterval = setInterval(syncWallClockTimer, 250);
+      keepAliveInterval = setInterval(() => {
+        if (!isMuted && !isPaused) unlockAudio();
+      }, 15000);
+    }
+
+    function startManualTimer(seconds, label) {
+      startRestTimer(seconds, label || 'Custom Rest', 1, 2);
+    }
+
+    function adjustTimer(delta) {
+      unlockAudio();
+      remainingSec = Math.max(0, remainingSec + delta);
+      hasChimed = false;
+      if (remainingSec === 0) {
+        stopTimerLoops();
+        timerEndMs = null;
+      } else {
+        if (remainingSec > totalTimerSec) totalTimerSec = remainingSec;
+        if (!isPaused) {
+          timerEndMs = Date.now() + remainingSec * 1000;
+          if (!timerInterval) timerInterval = setInterval(syncWallClockTimer, 250);
+        }
+      }
+      updateTimerUI(false);
+    }
+
+    function toggleTimerPause() {
+      unlockAudio();
+      if (remainingSec <= 0) return;
+      if (isPaused) {
+        isPaused = false;
+        timerEndMs = Date.now() + remainingSec * 1000;
+        if (!timerInterval) timerInterval = setInterval(syncWallClockTimer, 250);
+      } else {
+        if (timerEndMs) remainingSec = Math.max(1, Math.ceil((timerEndMs - Date.now()) / 1000));
+        isPaused = true;
+        timerEndMs = null;
+      }
+      updateTimerUI(false);
+    }
+
+    function dismissTimer() {
+      stopTimerLoops();
+      timerEndMs = null;
+      totalTimerSec = 0;
+      remainingSec = 0;
+      isPaused = false;
+      hasChimed = false;
+      activePromptMessage = 'Tap any set button to start automatic countdown';
+      updateTimerUI(false);
+    }
+
+    function updateTimerUI(isFinishedAlert) {
+      const card = document.getElementById('rest-timer-card');
+      const statusLabel = document.getElementById('timer-status-label');
+      const promptText = document.getElementById('timer-prompt-text');
+      const digits = document.getElementById('timer-digits');
+      const pauseBtn = document.getElementById('timer-pause-btn');
+      const resetBtn = document.getElementById('timer-reset-btn');
+      const progressWrap = document.getElementById('timer-progress-wrap');
+      const progressBar = document.getElementById('timer-progress-bar');
+
+      digits.textContent = formatTime(remainingSec);
+      pauseBtn.textContent = isPaused ? 'Resume' : 'Pause';
+
+      if (remainingSec > 0 && totalTimerSec > 0) {
+        progressWrap.classList.remove('hidden');
+        const pct = Math.min(100, Math.max(0, ((totalTimerSec - remainingSec) / totalTimerSec) * 100));
+        progressBar.style.width = `${pct}%`;
+      } else {
+        progressWrap.classList.add('hidden');
+      }
+
+      if (isFinishedAlert) {
+        card.className = 'max-w-xl mx-auto w-full rounded-2xl bg-emerald-950/95 backdrop-blur-2xl border-2 border-emerald-400 shadow-2xl overflow-hidden pointer-events-auto animate-ready';
+        statusLabel.textContent = 'REST FINISHED · NEXT SET READY';
+        statusLabel.className = 'text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-emerald-300 truncate';
+        promptText.textContent = finishedPromptMessage;
+        digits.className = 'font-mono tabular-nums text-2xl sm:text-4xl font-bold text-emerald-400 shrink-0';
+        resetBtn.textContent = 'Start Next Set';
+        resetBtn.className = 'min-h-[42px] px-3.5 sm:px-4 rounded-xl bg-emerald-400 text-zinc-950 text-xs font-bold hover:bg-emerald-300 active:scale-95 whitespace-nowrap shrink-0';
+      } else if (remainingSec > 0) {
+        card.className = 'max-w-xl mx-auto w-full rounded-2xl bg-[#141824]/95 backdrop-blur-2xl border border-amber-400/80 shadow-2xl overflow-hidden pointer-events-auto';
+        statusLabel.textContent = isPaused ? 'REST TIMER PAUSED' : 'REST COUNTDOWN ACTIVE';
+        statusLabel.className = 'text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-amber-400 truncate';
+        promptText.textContent = activePromptMessage;
+        digits.className = 'font-mono tabular-nums text-2xl sm:text-4xl font-bold text-amber-400 shrink-0';
+        resetBtn.textContent = 'Reset';
+        resetBtn.className = 'min-h-[42px] px-3.5 sm:px-4 rounded-xl bg-amber-400 text-zinc-950 text-xs font-bold hover:bg-amber-300 active:scale-95 whitespace-nowrap shrink-0';
+      } else {
+        card.className = 'max-w-xl mx-auto w-full rounded-2xl bg-[#141824]/95 backdrop-blur-2xl border border-zinc-800 shadow-2xl overflow-hidden pointer-events-auto';
+        statusLabel.textContent = 'Built-In Rest Timer';
+        statusLabel.className = 'text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-zinc-400 truncate';
+        promptText.textContent = activePromptMessage;
+        digits.className = 'font-mono tabular-nums text-2xl sm:text-4xl font-bold text-zinc-500 shrink-0';
+        resetBtn.textContent = 'Reset';
+        resetBtn.className = 'min-h-[42px] px-3.5 sm:px-4 rounded-xl bg-amber-400 text-zinc-950 text-xs font-bold hover:bg-amber-300 active:scale-95 whitespace-nowrap shrink-0';
+      }
+    }
+
+    function toggleSet(exerciseId, setNum, defaultRestSec, exerciseName, totalSets) {
+      unlockAudio();
+      const key = `${exerciseId}-set-${setNum}`;
+      const isNowDone = !completedSets[key];
+      if (isNowDone) {
+        completedSets[key] = true;
+        startRestTimer(defaultRestSec, exerciseName, setNum, totalSets);
+      } else {
+        delete completedSets[key];
+      }
+      localStorage.setItem(STORAGE_KEYS.SETS, JSON.stringify(completedSets));
+      checkAutoLogDay();
+      renderApp();
+    }
+
+    function checkAutoLogDay() {
+      const day = SCHEDULE[selectedDayIndex];
+      let total = 0;
+      let done = 0;
+      day.exercises.forEach(ex => {
+        total += ex.targetSets;
+        for (let i = 1; i <= ex.targetSets; i++) {
+          if (completedSets[`${ex.id}-set-${i}`]) done++;
+        }
+      });
+      if (total > 0 && done === total) {
+        workoutHistory[toDateKey(new Date())] = true;
+        localStorage.setItem(STORAGE_KEYS.HISTORY, JSON.stringify(workoutHistory));
+      }
+    }
+
+    function resetCurrentDaySets() {
+      const day = SCHEDULE[selectedDayIndex];
+      day.exercises.forEach(ex => {
+        for (let i = 1; i <= ex.targetSets; i++) {
+          delete completedSets[`${ex.id}-set-${i}`];
+        }
+      });
+      localStorage.setItem(STORAGE_KEYS.SETS, JSON.stringify(completedSets));
+      renderApp();
+    }
+
+    function logWorkoutCompletion() {
+      const todayKey = toDateKey(new Date());
+      workoutHistory[todayKey] = true;
+      localStorage.setItem(STORAGE_KEYS.HISTORY, JSON.stringify(workoutHistory));
+      renderApp();
+    }
+
+    function toggleTodayLogManual() {
+      const todayKey = toDateKey(new Date());
+      if (workoutHistory[todayKey]) delete workoutHistory[todayKey];
+      else workoutHistory[todayKey] = true;
+      localStorage.setItem(STORAGE_KEYS.HISTORY, JSON.stringify(workoutHistory));
+      renderApp();
+    }
+
+    function toggleDateKey(dateKey) {
+      if (workoutHistory[dateKey]) delete workoutHistory[dateKey];
+      else workoutHistory[dateKey] = true;
+      localStorage.setItem(STORAGE_KEYS.HISTORY, JSON.stringify(workoutHistory));
+      renderApp();
+    }
+
+    function calculateStreak() {
+      let streak = 0;
+      const cursor = new Date();
+      if (!workoutHistory[toDateKey(cursor)]) cursor.setDate(cursor.getDate() - 1);
+      while (true) {
+        if (workoutHistory[toDateKey(cursor)]) {
+          streak++;
+          cursor.setDate(cursor.getDate() - 1);
+        } else break;
+      }
+      return streak;
+    }
+
+    function calculateThisWeekCount() {
+      const today = new Date();
+      const dow = today.getDay() === 0 ? 6 : today.getDay() - 1;
+      const start = new Date(today);
+      start.setDate(today.getDate() - dow);
+      let count = 0;
+      for (let i = 0; i < 7; i++) {
+        const d = new Date(start);
+        d.setDate(start.getDate() + i);
+        if (workoutHistory[toDateKey(d)]) count++;
+      }
+      return count;
+    }
+
+    function renderApp() {
+      const today = new Date();
+      const todayKey = toDateKey(today);
+      const todayIdx = getTodayDayIndex();
+      document.getElementById('sound-toggle-btn').textContent = isMuted ? 'Off' : 'On';
+
+      const selectorEl = document.getElementById('day-selector');
+      selectorEl.innerHTML = SCHEDULE.map((d, idx) => {
+        const active = idx === selectedDayIndex;
+        const isToday = idx === todayIdx;
+        return `
+          <button onclick="selectedDayIndex = ${idx}; renderApp();" class="min-h-[60px] min-w-0 rounded-2xl flex flex-col items-center justify-center py-2 px-1 border transition-all active:scale-95 ${active ? 'bg-amber-400 text-zinc-950 border-amber-400 font-bold shadow-lg shadow-amber-400/10' : 'bg-[#12151e] text-zinc-300 border-zinc-800/90 hover:border-zinc-700'}">
+            <span class="text-[11px] sm:text-xs tracking-tight font-mono font-bold">${d.shortName}</span>
+            <span class="text-[9px] sm:text-[10px] mt-0.5 opacity-85 truncate max-w-full">${isToday ? 'TODAY' : (d.isRestDay ? 'REST' : 'WORK')}</span>
+          </button>
+        `;
+      }).join('');
+
+      const day = SCHEDULE[selectedDayIndex];
+      let totalSets = 0;
+      let doneSets = 0;
+      day.exercises.forEach(ex => {
+        totalSets += ex.targetSets;
+        for (let i = 1; i <= ex.targetSets; i++) {
+          if (completedSets[`${ex.id}-set-${i}`]) doneSets++;
+        }
+      });
+
+      document.getElementById('day-kicker').textContent = `${day.dayName.toUpperCase()} · ${day.isRestDay ? 'RECOVERY PROTOCOL' : 'KOREA SPLIT'}`;
+      document.getElementById('day-title').textContent = day.title;
+      document.getElementById('day-focus').textContent = day.focus;
+      document.getElementById('day-progress-fraction').textContent = `${doneSets}/${totalSets}`;
+      const pct = totalSets > 0 ? Math.round((doneSets / totalSets) * 100) : 0;
+      document.getElementById('day-progress-bar').style.width = `${pct}%`;
+
+      const groups = [];
+      day.exercises.forEach(ex => {
+        const g = groups.find(x => x.section === ex.section);
+        if (g) g.items.push(ex); else groups.push({ section: ex.section, items: [ex] });
+      });
+
+      const exerciseListEl = document.getElementById('exercise-list');
+      exerciseListEl.innerHTML = groups.map((g, gi) => {
+        const num = String(gi + 1).padStart(2, '0');
+        const heading = g.section === 'Outside' ? `${num}. Outside Pull-Ups & Dips`
+          : g.section === 'Main' ? `${num}. Main Workout`
+          : g.section === 'Optional Finisher' ? `${num}. Optional Finisher (Forearms + Light Arms)`
+          : `${num}. Recovery & Mobility`;
+
+        const cards = g.items.map(ex => {
+          let exDone = 0;
+          const buttonsHtml = [];
+          for (let i = 1; i <= ex.targetSets; i++) {
+            const isSetDone = !!completedSets[`${ex.id}-set-${i}`];
+            if (isSetDone) exDone++;
+            buttonsHtml.push(`
+              <button onclick="toggleSet('${ex.id}', ${i}, ${ex.defaultRestSec}, '${ex.name.replace(/'/g, "\\'")}', ${ex.targetSets})"
+                class="min-h-[52px] min-w-0 rounded-xl font-mono text-xs sm:text-sm font-bold border transition-all active:scale-95 flex items-center justify-center gap-1.5 px-2 ${isSetDone ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300 shadow-sm' : 'bg-zinc-900/90 border-zinc-800 text-zinc-200 hover:border-amber-400/50'}">
+                <span class="truncate">${isSetDone ? '✓ ' : ''}Set ${i}</span>
+              </button>
+            `);
+          }
+          const allExDone = exDone === ex.targetSets;
+          return `
+            <div class="rounded-2xl bg-[#12151e] border ${allExDone ? 'border-emerald-500/50' : 'border-zinc-800/90'} p-4 sm:p-5 transition-colors">
+              <div class="flex items-start justify-between gap-3">
+                <div class="min-w-0">
+                  <div class="text-xs font-medium text-zinc-400 flex flex-wrap items-center gap-1.5">
+                    <span class="text-amber-400 font-semibold">${ex.setsLabel}</span>
+                    <span>·</span>
+                    <span class="text-zinc-200">${ex.repsTarget}</span>
+                    <span>·</span>
+                    <span class="font-mono text-amber-300/90">${ex.restLabel}</span>
+                  </div>
+                  <h3 class="text-base sm:text-lg font-bold text-white mt-1 break-words">${ex.name}</h3>
+                  ${ex.notes ? `<p class="text-xs text-zinc-400 mt-1">${ex.notes}</p>` : ''}
+                </div>
+                <span class="font-mono tabular-nums text-xs font-bold ${allExDone ? 'text-emerald-400' : 'text-zinc-400'} shrink-0">${exDone}/${ex.targetSets}</span>
+              </div>
+              <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-2.5 mt-4">
+                ${buttonsHtml.join('')}
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        return `
+          <div class="space-y-3">
+            <div class="flex items-center justify-between px-1">
+              <h2 class="font-display text-xl sm:text-2xl font-bold text-zinc-100 uppercase">${heading}</h2>
+              <span class="text-xs font-mono text-zinc-400">${g.items.length}</span>
+            </div>
+            ${cards}
+          </div>
+        `;
+      }).join('');
+
+      // --- Stats & All-Time Calendar ---
+      const streak = calculateStreak();
+      const thisWeek = calculateThisWeekCount();
+      const totalLogged = Object.keys(workoutHistory).filter(k => workoutHistory[k]).length;
+
+      document.getElementById('header-streak-text').textContent = `${streak}d Streak`;
+      document.getElementById('cal-streak').textContent = String(streak);
+      document.getElementById('cal-week').textContent = `${thisWeek}/7`;
+      document.getElementById('cal-total').textContent = String(totalLogged);
+
+      const isCurrentMonth = calYear === today.getFullYear() && calMonth === today.getMonth();
+      document.getElementById('cal-today-btn').classList.toggle('hidden', isCurrentMonth);
+
+      const monthDate = new Date(calYear, calMonth, 1);
+      const daysInMonth = getDaysInMonth(calYear, calMonth);
+      const startOffset = monthDate.getDay() === 0 ? 6 : monthDate.getDay() - 1;
+      const monthPrefix = `${calYear}-${String(calMonth + 1).padStart(2, '0')}-`;
+      const monthLogged = Object.keys(workoutHistory).filter(k => workoutHistory[k] && k.startsWith(monthPrefix)).length;
+
+      document.getElementById('calendar-month-label').textContent = monthDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+      document.getElementById('calendar-month-sub').textContent = `${monthLogged} / ${daysInMonth} days logged`;
+
+      const cells = [];
+      for (let i = 0; i < startOffset; i++) {
+        cells.push('<div class="min-h-[48px]"></div>');
+      }
+      for (let dNum = 1; dNum <= daysInMonth; dNum++) {
+        const d = new Date(calYear, calMonth, dNum);
+        const key = toDateKey(d);
+        const isLogged = !!workoutHistory[key];
+        const isTodayCell = key === todayKey;
+        const isFuture = key > todayKey;
+
+        cells.push(`
+          <button onclick="toggleDateKey('${key}')" title="${key}"
+            class="min-h-[48px] min-w-0 rounded-xl font-mono tabular-nums text-xs font-bold border transition-all active:scale-95 flex flex-col items-center justify-center ${
+              isLogged
+                ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200'
+                : isTodayCell
+                ? 'bg-zinc-900 border-amber-400 text-amber-300'
+                : isFuture
+                ? 'bg-zinc-950/40 border-zinc-900 text-zinc-600'
+                : 'bg-zinc-900/60 border-zinc-800/80 text-zinc-400 hover:border-zinc-700'
+            }">
+            <span>${dNum}</span>
+            ${isLogged ? '<span class="text-[9px] text-emerald-300 mt-0.5">✓</span>' : ''}
+          </button>
+        `);
+      }
+      document.getElementById('calendar-grid').innerHTML = cells.join('');
+
+      // All-Time Monthly Archive
+      const monthMap = {};
+      const curYm = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
+      monthMap[curYm] = { y: today.getFullYear(), m: today.getMonth(), count: 0, total: getDaysInMonth(today.getFullYear(), today.getMonth()) };
+      Object.keys(workoutHistory).forEach(k => {
+        if (!workoutHistory[k]) return;
+        const p = k.split('-');
+        if (p.length !== 3) return;
+        const ym = `${p[0]}-${p[1]}`;
+        const yy = Number(p[0]), mm = Number(p[1]) - 1;
+        if (!monthMap[ym]) monthMap[ym] = { y: yy, m: mm, count: 0, total: getDaysInMonth(yy, mm) };
+        monthMap[ym].count += 1;
+      });
+
+      const archiveEl = document.getElementById('all-time-months');
+      archiveEl.innerHTML = Object.entries(monthMap)
+        .sort((a, b) => (a[0] < b[0] ? 1 : -1))
+        .map(([, info]) => {
+          const label = new Date(info.y, info.m, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+          const mPct = Math.round((info.count / info.total) * 100);
+          const active = info.y === calYear && info.m === calMonth;
+          return `
+            <button onclick="jumpToMonth(${info.y}, ${info.m})" class="w-full text-left rounded-2xl p-4 border transition-all ${active ? 'bg-zinc-900 border-amber-400/60' : 'bg-zinc-900/50 border-zinc-800/80 hover:border-zinc-700'}">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-sm font-bold text-white">${label}</span>
+                <span class="font-mono text-xs font-semibold text-emerald-400">${info.count} / ${info.total} days (${mPct}%)</span>
+              </div>
+              <div class="mt-2 h-2 w-full bg-zinc-950 rounded-full overflow-hidden">
+                <div class="h-full bg-emerald-400 rounded-full" style="width: ${mPct}%"></div>
+              </div>
+            </button>
+          `;
+        }).join('');
+    }
+
+    renderApp();
+  </script>
+</body>
+</html>
